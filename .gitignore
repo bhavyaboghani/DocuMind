@@ -28,5 +28,7 @@ Thumbs.db
 # IDE settings
 .vscode/
 .idea/
+chroma_store/
+data/
 
-test_backend.py
+learning.txt

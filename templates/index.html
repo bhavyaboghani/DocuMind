@@ -1,115 +1,97 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>LLM Q&A Bot</title>
-
-  <!-- CSS -->
+  <title>DocuMind</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet"/>
 
-  <!-- Lottie Player CDN -->
-  <script src="https://unpkg.com/@lottiefiles/lottie-player@latest/dist/lottie-player.js"></script>
-
-  <!-- Particles.js CDN -->
-  <script src="https://cdn.jsdelivr.net/npm/particles.js@2.0.0/particles.min.js"></script>
 </head>
 <body>
 
-  <!-- Background Animation -->
-  <div id="particles-js"></div>
+<div class="app">
 
-  <!-- Hero Section -->
-  <section class="hero">
-    <div class="hero-content">
+  <!-- ── Sidebar ───────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="logo">DocuMind</div>
+    </div>
 
-      <!-- Lottie Animations Row -->
-      <div class="lottie-row">
-        <lottie-player 
-          src="https://assets1.lottiefiles.com/packages/lf20_49rdyysj.json"  
-          background="transparent"  
-          speed="1"  
-          style="width: 220px; height: 220px;"  
-          loop autoplay>
-        </lottie-player>
-
-        <lottie-player 
-          src="https://assets6.lottiefiles.com/packages/lf20_h4th9ofg.json"  
-          background="transparent"  
-          speed="1"  
-          style="width: 220px; height: 220px;"  
-          loop autoplay>
-        </lottie-player>
-
-        <lottie-player 
-          src="https://assets10.lottiefiles.com/packages/lf20_ygiuluqn.json"  
-          background="transparent"  
-          speed="1"  
-          style="width: 220px; height: 220px;"  
-          loop autoplay>
-        </lottie-player>
+    <!-- Upload -->
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="fileInput" accept=".txt,.pdf" multiple/>
+      <span class="upload-icon">📂</span>
+      <div class="upload-label">
+        <span>Click to upload</span> or drag & drop<br/>
+        PDF or TXT files
       </div>
-
-      <h1>DocuMind</h1>
-      <h3>Upload. Ask. Understand.</h3>
-      <p>Whether it’s a manual, research paper, notes or internal PDF — get instant, intelligent answers powered by advanced language models. Built for clarity and speed.</p>
-      <a href="#qa-section" class="scroll-btn">↓ Scroll to Try</a>
     </div>
-  </section>
 
-  <!-- Q&A Section -->
-  <section id="qa-section">
-    <div class="container">
-      <h1>📚 Answers to your Questions here!</h1>
+    <!-- Progress -->
+    <div class="upload-progress" id="uploadProgress">
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
 
-      <!-- Upload Form -->
-      <form method="POST" enctype="multipart/form-data">
-        <label>Upload a Document (txt/pdf):</label><br/>
-        <input type="file" name="file" accept=".txt,.pdf" required>
-        <button type="submit">Upload</button>
-      </form>
+    <!-- Doc list -->
+    <div class="docs-section">
+      <div class="docs-title">Uploaded Documents</div>
+      <div id="docList">
+        <div class="no-docs">No documents yet.<br/>Upload a file to begin.</div>
+      </div>
+    </div>
 
-      <!-- Success/Error Message -->
-      {% if message %}
-        <p class="message">{{ message }}</p>
-      {% endif %}
+    <!-- Footer actions -->
+    <div class="sidebar-footer">
+      <button class="btn-ghost" onclick="clearHistory()">🔄 New Chat</button>
+      <button class="btn-ghost danger" onclick="deleteAll()">🗑 Clear All</button>
+    </div>
+  </aside>
 
-      <hr/>
+  <!-- ── Main ──────────────────────────────────── -->
+  <main class="main">
+    <div class="chat-header">
+      <div>
+        <div class="chat-header-title">Ask your documents</div>
+        <!-- <div class="chat-header-sub">Powered by Cohere command-a + embed-v4 · Reranked retrieval</div> -->
+      </div>
+      <!-- <div class="status-dot" title="Live"></div> -->
+    </div>
 
-      <!-- Question Form -->
-      <form method="POST">
-        <input type="text" name="question" placeholder="Ask your question..." required>
-        <button type="submit">Ask</button>
-      </form>
+    <!-- Messages -->
+    <div class="messages" id="messages">
+      <div class="welcome" id="welcome">
+        <div class="welcome-icon">🧠</div>
+        <div class="welcome-title">Chat here</div>
+        <p class="welcome-text">
+          Upload any PDF or text document on the left, then ask anything about it.
+        </p>
+        <!-- <div class="welcome-hints">
+          <div class="hint-pill" onclick="useHint(this)">Summarize the main points of this document</div>
+          <div class="hint-pill" onclick="useHint(this)">What are the key findings or conclusions?</div>
+          <div class="hint-pill" onclick="useHint(this)">List all the important dates or deadlines mentioned</div>
+        </div> -->
+      </div>
+    </div>
 
-      <!-- Answer Display -->
-     {% if answer %}
-<div class="answer">
-  <h3>Answer:</h3>
-<div class="answer">{{ answer | safe }}</div>
+    <!-- Input -->
+    <div class="input-area">
+      <div class="input-row">
+        <div class="input-wrap">
+          <textarea id="question" rows="1" placeholder="Ask a question about your documents…" maxlength="1000"></textarea>
+          <span class="char-count" id="charCount">0/1000</span>
+        </div>
+        <button class="send-btn" id="sendBtn" onclick="sendQuestion()" title="Send">➤</button>
+      </div>
+      <!-- <div class="input-hint">Enter ↵ to send · Shift+Enter for new line</div> -->
+    </div>
+  </main>
 </div>
-{% endif %}
 
-    </div>
-  </section>
-
-  <!-- Particles.js Config -->
-  <script>
-    particlesJS("particles-js", {
-      particles: {
-        number: { value: 60 },
-        size: { value: 3 },
-        color: { value: "#ffffff" },
-        line_linked: { enable: true, color: "#ffffff" },
-        move: { speed: 1 }
-      },
-      interactivity: {
-        events: {
-          onhover: { enable: true, mode: "grab" }
-        }
-      }
-    });
-  </script>
-
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>
