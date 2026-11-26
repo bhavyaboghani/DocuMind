@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script>
+  try { if (localStorage.getItem("ps-theme") === "dark") document.documentElement.classList.add("dark"); } catch (e) {}
+</script>
+</head>
+<body>
+
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="Open lessons" title="Lessons"><span data-icon="menu"></span></button>
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="30" height="30">
+        <path d="M16 3 28 10 16 17 4 10Z" fill="var(--orange-t2)" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M4 10v4l12 7V17Z" fill="var(--orange-s2)" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M28 10v4l-12 7V17Z" fill="var(--orange-s1)" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M4 18v4l12 7v-4Z" fill="var(--violet-s2)" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M28 18v4l-12 7v-4Z" fill="var(--violet-s1)" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M10 8.6 16 12l6-3.4" fill="none" stroke="var(--ink)" stroke-width="1.4" stroke-linejoin="round"/>
+      </svg>
+    </span>
+    <span class="brand-name" id="brandName">Project <mark>Explainer</mark></span>
+  </div>
+  <div class="spacer"></div>
+  <button class="search" id="searchBtn" aria-label="Search steps">
+    <span data-icon="search"></span><span class="search-txt">Search steps &amp; ideas…</span><kbd>Ctrl K</kbd>
+  </button>
+  <button class="icon-btn" id="fullBtn" aria-label="Full screen" title="Full screen (F)"><span data-icon="expand"></span></button>
+  <button class="icon-btn" id="themeBtn" aria-label="Switch light / dark" title="Light / dark"><span data-icon="moon"></span></button>
+  <div class="org">
+    <span class="org-mark" id="orgMark">·</span>
+    <span class="org-txt"><small id="orgBy">explained by</small><b id="orgName">the team</b></span>
+  </div>
+</header>
+
+<div class="layout">
+  <main class="lesson">
+    <div class="crumbs"><span id="crumbSection"></span><span class="sep">/</span><span id="crumbLesson"></span></div>
+    <div class="title-row">
+      <h1 id="lessonTitle"></h1>
+      <div class="chips" id="chips"></div>
+    </div>
+    <p class="subtitle" id="lessonSub"></p>
+
+    <section class="stage" id="stage">
+      <svg id="scene" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img"
+           aria-label="Animated diagram of the email pipeline"></svg>
+      <div class="metrics" id="metrics"></div>
+      <div class="legend" id="legend"></div>
+      <div class="stage-controls">
+        <button class="icon-btn sm" id="replayBtn" title="Replay step (R)" aria-label="Replay step"><span data-icon="replay"></span></button>
+        <button class="icon-btn sm" id="pauseBtn" title="Pause / play (Space)" aria-label="Pause"><span data-icon="pause"></span></button>
+      </div>
+    </section>
+
+    <section class="tracker card">
+      <div class="tracker-head"><span>IN THIS LESSON</span><span id="trackerCount"></span></div>
+      <ol class="tracker-steps" id="tracker"><span class="tr-fill" id="trackerFill"></span></ol>
+    </section>
+  </main>
+
+  <aside class="side">
+    <section class="card step-card" id="stepCard" aria-live="polite">
+      <div class="step-head"><span id="stepNo"></span><span class="tag" id="stepTag"></span></div>
+      <h2 id="stepTitle"></h2>
+      <div class="step-body" id="stepBody"></div>
+      <div class="step-nav">
+        <button class="btn" id="backBtn"><span data-icon="arrowLeft"></span>Back</button>
+        <button class="btn primary" id="nextBtn"><span id="nextLabel">Next</span><span data-icon="arrowRight"></span></button>
+      </div>
+      <div class="kbd-hint">
+        <span data-icon="keyboard"></span> <kbd>←</kbd> <kbd>→</kbd> step · <kbd>R</kbd> replay · <kbd>Space</kbd> pause · <kbd>F</kbd> full screen
+      </div>
+    </section>
+    <section class="card learn">
+      <h3>YOU'LL LEARN</h3>
+      <ul id="learnList"></ul>
+    </section>
+  </aside>
+</div>
+
+<!-- lessons drawer -->
+<div class="scrim" id="scrim" hidden></div>
+<nav class="drawer" id="drawer" aria-label="Lessons" hidden>
+  <div class="drawer-tabs">
+    <span class="dtab on"><span data-icon="book"></span>Learn</span>
+    <span class="dtab off" title="Coming soon"><span data-icon="chart"></span>Live data</span>
+  </div>
+  <div class="drawer-head"><span data-icon="folder"></span><b>Course</b><span class="muted" id="drawerCount"></span>
+    <button class="icon-btn sm" id="drawerClose" aria-label="Close"><span data-icon="close"></span></button></div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-foot">
+    <span>PROGRESS</span><span id="progressTxt"></span>
+    <div class="progress"><i id="progressBar"></i></div>
+  </div>
+</nav>
+
+<!-- search palette -->
+<div class="palette" id="palette" hidden>
+  <div class="palette-box" role="dialog" aria-label="Search steps">
+    <div class="palette-in"><span data-icon="search"></span><input id="paletteInput" placeholder="Search steps… e.g. mask, Jev, review" autocomplete="off"><kbd>Esc</kbd></div>
+    <ul id="paletteList"></ul>
+  </div>
+</div>
+
+<script src="js/icons.js"></script>
+<script src="js/iso.js"></script>
+<script src="js/lesson.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
