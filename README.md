@@ -203,9 +203,3 @@ DocuMind/
 - A [Cohere](https://cohere.com) API key
 - A [Groq](https://groq.com) API key
 - No GPU required — all inference is via API
-
----
-
-## 📄 License
-
-MIT
