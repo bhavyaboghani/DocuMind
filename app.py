@@ -5,8 +5,9 @@ import unicodedata
 from flask import Flask, render_template, request, Response, jsonify, stream_with_context, g
 from rag_engine import (
     ingest_document, query_stream, get_uploaded_docs, clear_history,
-    delete_document, delete_all_documents,
+    delete_document, delete_all_documents, get_passage,
 )
+from citations import best_sentence, page_highlights, render_page
 
 app = Flask(__name__)
 app.config["UPLOAD_FOLDER"] = "data"
@@ -25,10 +26,14 @@ def display_name(filename: str) -> str:
     return unicodedata.normalize("NFC", filename.replace("\\", "/").rsplit("/", 1)[-1])
 
 
+def file_path(doc: dict) -> str:
+    # Documents added by older versions were stored under their own name.
+    return os.path.join(app.config["UPLOAD_FOLDER"], doc.get("stored") or doc["name"])
+
+
 def remove_files(docs: list[dict]):
     for doc in docs:
-        # Documents added by older versions were stored under their own name.
-        path = os.path.join(app.config["UPLOAD_FOLDER"], doc.get("stored") or doc["name"])
+        path = file_path(doc)
         if os.path.isfile(path):
             os.remove(path)
 
@@ -137,6 +142,54 @@ def ask():
 @app.route("/docs", methods=["GET"])
 def list_docs():
     return jsonify({"docs": get_uploaded_docs()})
+
+
+# ── Citations ───────────────────────────────────────────────────────────────────
+
+@app.route("/citation", methods=["POST"])
+def citation():
+    """The passage behind a citation, and where it is on the page."""
+    data    = request.get_json(force=True)
+    claim   = str(data.get("claim") or "")
+    passage = get_passage(str(data.get("chunk") or ""))
+    doc     = passage and next((d for d in get_uploaded_docs() if d["name"] == passage["name"]), None)
+    if not doc:
+        return jsonify({"error": "This document was changed or deleted after the answer was written."}), 404
+
+    text = passage["text"]
+    span = best_sentence(text, claim)
+    start, end = span or (0, 0)
+    result = {
+        "name": passage["name"],
+        "page": passage["page"],
+        "text": [text[:start], text[start:end], text[end:]],   # the middle part is the best match
+        "image": None,
+        "passage_boxes": [],
+        "match_boxes": [],
+    }
+
+    if passage["page"] and os.path.isfile(file_path(doc)):
+        result["image"] = f"/docs/{doc['id']}/pages/{passage['page']}.png"
+        try:
+            result["passage_boxes"], result["match_boxes"] = page_highlights(
+                file_path(doc), passage["page"], [text, text[start:end]]
+            )
+        except Exception:
+            app.logger.exception("Could not find the highlights")   # still show the page
+    return jsonify(result)
+
+
+@app.route("/docs/<doc_id>/pages/<int:page>.png", methods=["GET"])
+def page_image(doc_id, page):
+    doc = next((d for d in get_uploaded_docs() if d["id"] == doc_id), None)
+    if doc is None or not doc["name"].lower().endswith(".pdf") or not os.path.isfile(file_path(doc)):
+        return jsonify({"error": "Document not found"}), 404
+
+    image = render_page(file_path(doc), page)
+    if image is None:
+        return jsonify({"error": "Page not found"}), 404
+    # Not cached, so a deleted document doesn't linger in the browser.
+    return Response(image, mimetype="image/png", headers={"Cache-Control": "no-store"})
 
 
 # ── Clear history ───────────────────────────────────────────────────────────────

@@ -109,7 +109,7 @@
       <span style="animation-delay:1.1s">creativity</span><span class="v" style="animation-delay:1.1s">low (0.3 of 1)</span>
       <span style="animation-delay:1.3s">longest answer</span><span class="v" style="animation-delay:1.3s">2,048 tokens</span>
     </div>
-    <div class="foot">Sources: Staff_Handbook_2026.pdf</div>`;
+    <div class="foot">Sources: Staff_Handbook_2026.pdf, page 4</div>`;
 
   const RECAP_ROWS = `
     <div class="rows recap">
@@ -369,7 +369,8 @@
       },
       {
         short: "Answer", tag: "recap", title: "From one handbook to a sourced answer",
-        body: `<p>The answer appears in the chat with the <b>file it came from</b>, and the question and answer are
+        body: `<p>The answer appears in the chat with small <b>source numbers</b>. Click one to see the page it came
+          from, with the passage highlighted. The question and answer are
           remembered for follow-ups until you start a new chat. Upload once, ask as often as you like.</p>
           <div class="sect">FROM 14 PAGES TO 3 PIECES</div>
           ${RECAP_ROWS}
@@ -383,7 +384,7 @@
           ])}`,
         active: ["answer"], focus: null, zone: true,
         flow: [{ edge: "toanswer", type: "safe", n: 3, dur: 1300 }],
-        pills: [{ node: "answer", dx: 0, dy: 100, text: "answer + source file", icon: "check", tone: "green" }],
+        pills: [{ node: "answer", dx: 0, dy: 100, text: "answer + source page", icon: "check", tone: "green" }],
       },
     ],
   };

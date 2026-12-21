@@ -84,6 +84,7 @@
     try {
       const res = await fetch(`/docs/${doc.id}`, { method: 'DELETE' });
       if (!res.ok && res.status !== 404) throw new Error('Could not delete the document');
+      closeSource();
       await refreshDocs();
       showToast(`🗑 "${doc.name}" deleted`, 'success');
     } catch (err) {
@@ -203,9 +204,10 @@
           if (event.error) throw new Error(event.error);
           if (event.token) fullText += event.token;
           if (event.sources) sources = event.sources;
-          renderBubble(bubble, fullText, sources);
+          renderBubble(bubble, fullText, sources, true);
         }
       }
+      renderBubble(bubble, fullText, sources);
     } catch (err) {
       // Keep whatever was already written; otherwise drop the empty message.
       if (!fullText) bubble.closest('.msg').remove();
@@ -220,17 +222,30 @@
     }
   }
 
-  function renderBubble(bubble, text, sources) {
+  function renderBubble(bubble, text, sources, streaming = false) {
+    // While streaming, hide a citation that has only partly arrived.
+    if (streaming) text = text.replace(/[\[【][Ss\d,;\s]*(†[^\]】]*)?$/, '');
+
     bubble.innerHTML = `<div class="markdown">${renderMarkdown(text)}</div>`;
+    addCitations(bubble.firstChild, sources, streaming);
+
     if (sources.length) {
       const el = document.createElement('div');
       el.className = 'sources';
-      el.textContent = `📎 Sources: ${sources.join(', ')}`;
+      el.append('📎 Sources:', ...sources.map(source => {
+        const button = document.createElement('button');
+        button.className = 'source';
+        button.textContent = `${source.number} · ${sourceLabel(source)}`;
+        button.addEventListener('click', () => openSource(source, '', button));
+        return button;
+      }));
       bubble.appendChild(el);
     }
-    const cursor = document.createElement('span');
-    cursor.className = 'cursor';
-    bubble.appendChild(cursor);
+    if (streaming) {
+      const cursor = document.createElement('span');
+      cursor.className = 'cursor';
+      bubble.appendChild(cursor);
+    }
     document.getElementById('messages').scrollTop = 99999;
   }
 
@@ -257,9 +272,168 @@
     });
   }
 
+  // ── Citations ──────────────────────────────────────────────────────────────
+  // The AI writes [S1] or [S1, S3], and sometimes 【1†...】. Same as MARKER in citations.py.
+  const CITATION = /\s*(?:[\[【]\s*(S\d+(?:\s*[,;]\s*S?\d+)*)\s*(?:†[^\]】]*)?[\]】]|【\s*(\d+)\s*(?:†[^】]*)?】)/gi;
+
+  function sourceLabel(source) {
+    return source.page ? `${source.name}, page ${source.page}` : source.name;
+  }
+
+  // Turns each marker into a small number. They become buttons once the answer
+  // is complete; markers that don't match a source are removed.
+  function addCitations(root, sources, streaming) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+
+    for (const node of nodes) {
+      const parts = [];
+      let end = 0;
+      for (const match of node.data.matchAll(CITATION)) {
+        parts.push(node.data.slice(end, match.index));
+        end = match.index + match[0].length;
+        for (const number of new Set((match[1] || match[2]).match(/\d+/g).map(Number))) {
+          const source = sources.find(s => s.number === number);
+          if (streaming) {
+            const label = document.createElement('span');
+            label.className = 'cite';
+            label.textContent = number;
+            parts.push(label);
+          } else if (source) {
+            const button = document.createElement('button');
+            button.className = 'cite';
+            button.textContent = number;
+            button.title = sourceLabel(source);
+            button.setAttribute('aria-label', `Source ${number}: ${sourceLabel(source)}`);
+            button.addEventListener('click', () => openSource(source, claimBefore(button), button));
+            parts.push(button);
+          }
+        }
+      }
+      if (end) node.replaceWith(...parts, node.data.slice(end));
+    }
+  }
+
+  // The sentence a citation belongs to: the last one before it in the same block.
+  function claimBefore(button) {
+    const block = button.closest('tr, li, p, blockquote, h1, h2, h3, h4, h5, h6') || button.parentNode;
+    const range = document.createRange();
+    range.setStart(block, 0);
+    range.setEndBefore(button);
+    const before = range.cloneContents();
+    before.querySelectorAll('.cite').forEach(el => el.remove());
+    const cells = before.querySelectorAll('td');
+    const text = cells.length ? [...cells].map(c => c.textContent).join(' ') : before.textContent;
+    return text.trim().split(/(?<=[.!?])\s+|(?<=[。！？])(?=.)/).pop();
+  }
+
+  // ── Source viewer ──────────────────────────────────────────────────────────
+  const viewer     = document.getElementById('viewer');
+  const viewerBody = document.getElementById('viewerBody');
+  let openedBy = null;   // the citation whose source is showing
+
+  async function openSource(source, claim, button) {
+    openedBy?.classList.remove('open');
+    openedBy = button;
+    button.classList.add('open');
+
+    document.getElementById('viewerName').textContent = source.name;
+    document.getElementById('viewerPage').textContent = source.page ? `Page ${source.page}` : 'Text file';
+    viewerBody.replaceChildren(note('Loading…'));
+    viewer.hidden = false;
+    document.querySelector('.app').classList.add('viewing');
+    document.getElementById('viewerClose').focus();
+
+    let content;
+    try {
+      const res = await fetch('/citation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chunk: source.chunk, claim }),
+      });
+      const passage = await res.json();
+      if (!res.ok) throw new Error(passage.error);
+      content = (passage.image && await pageView(passage)) || textView(passage);
+    } catch (err) {
+      content = [note(err.message || 'Could not open this source')];
+    }
+    if (openedBy !== button) return;   // closed, or another source was opened meanwhile
+
+    viewerBody.replaceChildren(...content);
+    const target = viewerBody.querySelector('.match, mark') || viewerBody.querySelector('.hl');
+    if (target) target.scrollIntoView({ block: 'center' });
+    else viewerBody.scrollTop = 0;
+  }
+
+  function closeSource() {
+    if (viewer.hidden) return;
+    viewer.hidden = true;
+    viewerBody.replaceChildren();
+    document.querySelector('.app').classList.remove('viewing');
+    openedBy?.classList.remove('open');
+    openedBy?.focus();
+    openedBy = null;
+  }
+
+  document.getElementById('viewerClose').addEventListener('click', closeSource);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSource(); });
+
+  function note(text) {
+    const el = document.createElement('p');
+    el.className = 'viewer-note';
+    el.textContent = text;
+    return el;
+  }
+
+  // The PDF page with highlights drawn over it, or null if the picture can't load.
+  async function pageView(passage) {
+    const img = new Image();
+    img.src = passage.image;
+    img.alt = `Page ${passage.page} of ${passage.name}. Passage used: ${passage.text.join('')}`;
+    try { await img.decode(); } catch { return null; }
+
+    const page = document.createElement('div');
+    page.className = 'page-view';
+    page.appendChild(img);
+    const draw = (boxes, className) => boxes.forEach(box => {
+      const el = document.createElement('div');
+      el.className = className;
+      el.style.left   = `${box.x * 100}%`;
+      el.style.top    = `${box.y * 100}%`;
+      el.style.width  = `${box.w * 100}%`;
+      el.style.height = `${box.h * 100}%`;
+      page.appendChild(el);
+    });
+    draw(passage.passage_boxes, 'hl');
+    draw(passage.match_boxes, 'hl match');
+
+    if (!passage.passage_boxes.length) {
+      return [note('The passage could not be located on the page, so nothing is highlighted.'), page];
+    }
+    return [note(legend(passage.match_boxes.length)), page];
+  }
+
+  function textView(passage) {
+    const [before, match, after] = passage.text;
+    const el = document.createElement('div');
+    el.className = 'passage';
+    const mark = document.createElement('mark');
+    mark.textContent = match;
+    el.append(before, ...(match ? [mark] : []), after);
+    return [note(match ? 'The passage the AI was given. The closest match is highlighted.' : 'The passage the AI was given.'), el];
+  }
+
+  function legend(hasMatch) {
+    return hasMatch
+      ? 'Light yellow: the passage the AI was given. Darker yellow: the closest match to the statement.'
+      : 'Light yellow: the passage the AI was given.';
+  }
+
   // ── Sidebar actions ────────────────────────────────────────────────────────
   async function clearHistory() {
     await fetch('/clear', { method: 'POST' });
+    closeSource();
     document.getElementById('messages').innerHTML = '';
     const welcomeDiv = document.createElement('div');
     welcomeDiv.className = 'welcome';
@@ -279,6 +453,7 @@
       showToast('❌ Could not delete the documents', 'error');
       return;
     }
+    closeSource();
     await refreshDocs();
     document.getElementById('messages').innerHTML = '';
     const welcomeDiv = document.createElement('div');

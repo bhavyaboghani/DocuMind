@@ -18,6 +18,8 @@ from llama_index.embeddings.cohere import CohereEmbedding
 from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.postprocessor.cohere_rerank import CohereRerank
 
+from citations import cited_numbers, strip_markers
+
 load_dotenv()
 
 log = logging.getLogger(__name__)
@@ -220,8 +222,8 @@ def ingest_document(filepath: str, name: str) -> tuple[dict, list[dict]]:
 def query_stream(question: str, session_id: str) -> Generator[dict, None, None]:
     """Retrieve → rerank → stream the answer via Groq.
 
-    Yields {"token": str} for each piece of the answer, then {"sources": [str]}
-    if the answer came from the documents.
+    Yields {"token": str} for each piece of the answer, then {"sources": [...]}
+    if the answer came from the documents. The answer cites source 1 as [S1].
     """
     history      = _get_history(session_id)
     past         = list(history)
@@ -231,17 +233,20 @@ def query_stream(question: str, session_id: str) -> Generator[dict, None, None]:
     reranked = reranker.postprocess_nodes(nodes, query_str=search_query) if nodes else []
 
     context_parts, sources = [], []
-    for n in reranked:
-        context_parts.append(n.get_content())
-        src = n.metadata.get("source", "unknown")
-        if src not in sources:
-            sources.append(src)
+    for number, n in enumerate(reranked, 1):
+        name, page = n.metadata.get("source", "unknown"), n.metadata.get("page")
+        where = f"{name}, page {page}" if page else name
+        context_parts.append(f"[S{number}] ({where})\n{n.get_content()}")
+        sources.append({"number": number, "chunk": n.node.node_id, "name": name, "page": page})
 
     system_prompt = (
         "You are DocuMind, a precise document intelligence assistant.\n"
         "Answer ONLY from the context below. Be concise but thorough.\n"
         "If the answer is not in the context, say exactly: "
-        f"'{NO_ANSWER}'\n\n"
+        f"'{NO_ANSWER}'\n"
+        "Each part of the context starts with a label such as [S1]. After every statement, "
+        "cite the parts it came from in exactly that form: [S1], or [S1, S2] for more than one. "
+        "Use only labels from the context.\n\n"
         "Context:\n"
         "---------------------\n"
         + "\n\n---\n\n".join(context_parts)
@@ -272,16 +277,28 @@ def query_stream(question: str, session_id: str) -> Generator[dict, None, None]:
         raise RuntimeError("The AI model returned an empty answer. Please try again.")
 
     if sources and not _is_no_answer(full_answer):
-        yield {"sources": sources}
+        cited = cited_numbers(full_answer)
+        # If the AI cited nothing usable, show everything it was given.
+        yield {"sources": [s for s in sources if s["number"] in cited] or sources}
 
     with _history_lock:
         history.append({"role": "user",      "content": question})
-        history.append({"role": "assistant", "content": full_answer})
+        # [S1] means something else in the next question, so don't remember it.
+        history.append({"role": "assistant", "content": strip_markers(full_answer)})
         del history[:-HISTORY_MESSAGES]
 
 
 def get_uploaded_docs() -> list[dict]:
     return _load_docs_meta()
+
+
+def get_passage(chunk_id: str) -> dict | None:
+    """The text a source points to, or None if its document was replaced or deleted."""
+    found = chroma_collection.get(ids=[chunk_id], include=["documents", "metadatas"])
+    if not found["ids"]:
+        return None
+    metadata = found["metadatas"][0]
+    return {"text": found["documents"][0], "name": metadata["source"], "page": metadata.get("page")}
 
 
 def clear_history(session_id: str):

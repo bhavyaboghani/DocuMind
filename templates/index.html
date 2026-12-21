@@ -88,6 +88,18 @@
       <!-- <div class="input-hint">Enter ↵ to send · Shift+Enter for new line</div> -->
     </div>
   </main>
+
+  <!-- ── Source viewer ─────────────────────────── -->
+  <aside class="viewer" id="viewer" aria-label="Source" hidden>
+    <div class="viewer-header">
+      <div class="viewer-title">
+        <div class="viewer-name" id="viewerName"></div>
+        <div class="viewer-page" id="viewerPage"></div>
+      </div>
+      <button class="viewer-close" id="viewerClose" aria-label="Close source" title="Close (Esc)">✕</button>
+    </div>
+    <div class="viewer-body" id="viewerBody" aria-live="polite"></div>
+  </aside>
 </div>
 
 <!-- Toast -->

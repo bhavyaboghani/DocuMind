@@ -8,25 +8,35 @@ import rag_engine
 from conftest import cohere_embedding
 
 
-def make_pdf(content: bytes) -> bytes:
+def make_pdf(*pages: bytes) -> bytes:
+    """A PDF with one page per drawing."""
+    kids = b" ".join(b"%d 0 R" % (4 + 2 * i) for i in range(len(pages)))
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R"
-        b" /Resources << /Font << /F1 5 0 R >> >> >>",
-        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content),
+        b"<< /Type /Pages /Kids [%s] /Count %d >>" % (kids, len(pages)),
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
+    for i, content in enumerate(pages):
+        objects.append(
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents %d 0 R"
+            b" /Resources << /Font << /F1 3 0 R >> >> >>" % (5 + 2 * i)
+        )
+        objects.append(b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content))
     out, offsets = b"%PDF-1.4\n", []
     for number, body in enumerate(objects, 1):
         offsets.append(len(out))
         out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
-    xref = len(out)
-    out += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in offsets)
-    return out + b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref
+    xref, size = len(out), len(objects) + 1
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % size + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    return out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (size, xref)
 
 
-TEXT_PDF = make_pdf(b"BT /F1 24 Tf 72 700 Td (Refund window is 30 days.) Tj ET")
+def draw_lines(*lines: bytes) -> bytes:
+    """Text lines from (60, 700) downwards, 20 points apart."""
+    return b"BT /F1 12 Tf 20 TL 60 700 Td " + b" ".join(b"(%s) Tj T*" % line for line in lines) + b" ET"
+
+
+TEXT_PDF = make_pdf(draw_lines(b"Refund window is 30 days."))
 NO_TEXT_PDF = make_pdf(b"0 0 100 100 re f")
 
 
@@ -104,10 +114,9 @@ def test_file_name_cannot_escape_the_upload_folder(client):
 def test_answer_then_sources(client):
     upload(client, "policy.txt", b"Refund window is 30 days.")
 
-    assert ask(client, "How long?") == [
-        {"token": "The refund window is 30 days."},
-        {"sources": ["policy.txt"]},
-    ]
+    token, sources = ask(client, "How long?")
+    assert token == {"token": "The refund window is 30 days."}
+    assert [(s["number"], s["name"], s["page"]) for s in sources["sources"]] == [(1, "policy.txt", None)]
 
 
 def test_no_sources_when_nothing_was_found(client, groq):
@@ -144,7 +153,7 @@ def test_follow_up_still_works_if_rewriting_fails(client, groq, reranker):
     ask(client, "first")
     groq.rewrite = RuntimeError("rate limited")
 
-    assert ask(client, "second")[-1] == {"sources": ["policy.txt"]}
+    assert ask(client, "second")[-1]["sources"][0]["name"] == "policy.txt"
     assert reranker.queries[-1] == "second"
 
 

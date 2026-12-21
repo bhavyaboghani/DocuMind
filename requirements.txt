@@ -19,3 +19,8 @@ pypdf>=4.0.0
 
 groq
 pdfminer.six
+
+# Page images for citations
+pypdfium2>=5.0.0
+pillow>=10.0.0
+
