@@ -27,8 +27,9 @@
       const res = await fetch('/upload', { method: 'POST', body: fd });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
-      addDocToList(data.doc);
-      showToast(`✅ "${data.doc.name}" ingested — ${data.doc.chunks} chunks`, 'success');
+      await refreshDocs();
+      const action = data.replaced.length ? 'replaced' : 'ingested';
+      showToast(`✅ "${data.doc.name}" ${action} — ${data.doc.chunks} chunks`, 'success');
       hideWelcome();
     } catch (err) {
       showToast(`❌ ${err.message}`, 'error');
@@ -42,25 +43,52 @@
     document.getElementById('uploadProgress').style.display = on ? 'block' : 'none';
   }
 
-  function addDocToList(doc) {
+  async function refreshDocs() {
+    const res = await fetch('/docs');
+    const { docs } = await res.json();
     const list = document.getElementById('docList');
-    const noDocs = list.querySelector('.no-docs');
-    if (noDocs) noDocs.remove();
+    if (docs.length) {
+      list.replaceChildren(...docs.map(docItem));
+    } else {
+      list.innerHTML = '<div class="no-docs">No documents yet.<br/>Upload a file to begin.</div>';
+    }
+    return docs;
+  }
 
-    const ext = doc.name.split('.').pop().toUpperCase();
-    const icon = ext === 'PDF' ? '📄' : '📝';
+  function docItem(doc) {
+    const icon = doc.name.toLowerCase().endsWith('.pdf') ? '📄' : '📝';
 
     const el = document.createElement('div');
     el.className = 'doc-item';
-    el.dataset.id = doc.id;
     el.innerHTML = `
       <span class="doc-icon">${icon}</span>
       <div class="doc-info">
-        <div class="doc-name" title="${doc.name}">${doc.name}</div>
+        <div class="doc-name"></div>
         <div class="doc-meta">${doc.pages} page${doc.pages !== 1 ? 's' : ''} · ${doc.chunks} chunks · ${doc.size_kb} KB</div>
       </div>
-      <span class="doc-badge">indexed</span>`;
-    list.appendChild(el);
+      <span class="doc-badge">indexed</span>
+      <button class="doc-delete" title="Delete document">✕</button>`;
+
+    // File names come from users, so never put them in the HTML above.
+    const name = el.querySelector('.doc-name');
+    name.textContent = name.title = doc.name;
+
+    const button = el.querySelector('.doc-delete');
+    button.setAttribute('aria-label', `Delete ${doc.name}`);
+    button.addEventListener('click', () => deleteDoc(doc));
+    return el;
+  }
+
+  async function deleteDoc(doc) {
+    if (!confirm(`Delete "${doc.name}"?`)) return;
+    try {
+      const res = await fetch(`/docs/${doc.id}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) throw new Error('Could not delete the document');
+      await refreshDocs();
+      showToast(`🗑 "${doc.name}" deleted`, 'success');
+    } catch (err) {
+      showToast(`❌ ${err.message}`, 'error');
+    }
   }
 
   // ── Textarea auto-resize + char count ─────────────────────────────────────
@@ -104,12 +132,14 @@
       <div class="msg-avatar">${avatarEmoji}</div>
       <div class="msg-body">
         <div class="msg-role">${roleLabel}</div>
-        <div class="msg-bubble" id="bubble-${Date.now()}">${text}</div>
+        <div class="msg-bubble"></div>
       </div>`;
 
+    const bubble = div.querySelector('.msg-bubble');
+    bubble.textContent = text;
     msgs.appendChild(div);
     msgs.scrollTop = msgs.scrollHeight;
-    return div.querySelector('.msg-bubble');
+    return bubble;
   }
 
   function addError(msg) {
@@ -139,7 +169,7 @@
     bubble.innerHTML = '<span class="cursor"></span>';
 
     let fullText = '';
-    let sourceText = '';
+    let sources = [];
 
     try {
       const res = await fetch('/ask', {
@@ -169,24 +199,16 @@
           const raw = line.slice(6).trim();
           if (raw === '[DONE]') continue;
 
-          try {
-            const parsed = JSON.parse(raw);
-            if (parsed.error) throw new Error(parsed.error);
-            if (parsed.token) {
-              const token = parsed.token;
-              // Detect sources line
-              if (token.includes('📎 **Sources:**')) {
-                sourceText += token;
-              } else {
-                fullText += token;
-              }
-              renderBubble(bubble, fullText, sourceText);
-            }
-          } catch {}
+          const event = JSON.parse(raw);
+          if (event.error) throw new Error(event.error);
+          if (event.token) fullText += event.token;
+          if (event.sources) sources = event.sources;
+          renderBubble(bubble, fullText, sources);
         }
       }
     } catch (err) {
-      bubble.remove();
+      // Keep whatever was already written; otherwise drop the empty message.
+      if (!fullText) bubble.closest('.msg').remove();
       addError(err.message);
     } finally {
       // Remove cursor
@@ -199,18 +221,40 @@
   }
 
   function renderBubble(bubble, text, sources) {
-    let html = escapeHtml(text).replace(/\n/g, '<br>');
-    if (sources) {
-      const srcClean = sources.replace('📎 **Sources:**', '').trim();
-      html += `<div class="sources">📎 Sources: ${escapeHtml(srcClean)}</div>`;
+    bubble.innerHTML = `<div class="markdown">${renderMarkdown(text)}</div>`;
+    if (sources.length) {
+      const el = document.createElement('div');
+      el.className = 'sources';
+      el.textContent = `📎 Sources: ${sources.join(', ')}`;
+      bubble.appendChild(el);
     }
-    html += '<span class="cursor"></span>';
-    bubble.innerHTML = html;
+    const cursor = document.createElement('span');
+    cursor.className = 'cursor';
+    bubble.appendChild(cursor);
     document.getElementById('messages').scrollTop = 99999;
   }
 
-  function escapeHtml(str) {
-    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  // Answers can repeat text from an uploaded file, so only plain formatting is
+  // allowed. Images are left out because loading one could leak data to its URL.
+  const ALLOWED_TAGS = [
+    'p', 'br', 'hr', 'strong', 'em', 'del', 'code', 'pre', 'blockquote', 'a',
+    'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'table', 'thead', 'tbody', 'tr', 'th', 'td',
+  ];
+
+  DOMPurify.addHook('afterSanitizeAttributes', node => {
+    if (node.tagName === 'A') {
+      node.setAttribute('target', '_blank');
+      node.setAttribute('rel', 'noopener noreferrer');
+    }
+  });
+
+  function renderMarkdown(text) {
+    return DOMPurify.sanitize(marked.parse(text, { breaks: true }), {
+      ALLOWED_TAGS,
+      ALLOWED_ATTR: ['href', 'start'],
+      ALLOW_DATA_ATTR: false,
+    });
   }
 
   // ── Sidebar actions ────────────────────────────────────────────────────────
@@ -230,8 +274,12 @@
 
   async function deleteAll() {
     if (!confirm('Delete all documents and clear everything?')) return;
-    await fetch('/delete-all', { method: 'POST' });
-    document.getElementById('docList').innerHTML = '<div class="no-docs">No documents yet.<br/>Upload a file to begin.</div>';
+    const res = await fetch('/delete-all', { method: 'POST' });
+    if (!res.ok) {
+      showToast('❌ Could not delete the documents', 'error');
+      return;
+    }
+    await refreshDocs();
     document.getElementById('messages').innerHTML = '';
     const welcomeDiv = document.createElement('div');
     welcomeDiv.className = 'welcome';
@@ -255,11 +303,7 @@
   // Load existing docs on page refresh
   window.addEventListener('DOMContentLoaded', async () => {
     try {
-      const res = await fetch('/docs');
-      const data = await res.json();
-      if (data.docs && data.docs.length) {
-        data.docs.forEach(addDocToList);
-        hideWelcome();
-      }
+      const docs = await refreshDocs();
+      if (docs.length) hideWelcome();
     } catch {}
   });

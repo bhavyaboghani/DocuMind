@@ -6,7 +6,7 @@ follows one made-up handbook into DocuMind's library, then one question back out
 Upload → File check → Read text → Chunk → Cohere (meaning to numbers) → Library → Ask → Search → Rerank → Brief →
 Groq (writes the answer) → Answer and recap.
 
-The two outside AI services DocuMind uses, **Cohere** (embeddings and reranking) and **Groq** (the Llama 3.3 70B
+The two outside AI services DocuMind uses, **Cohere** (embeddings and reranking) and **Groq** (the GPT-OSS 120B
 model that writes the answer), each sit in their own dashed "outside" zone, so it's clear where text leaves
 DocuMind.
 
@@ -14,7 +14,7 @@ DocuMind.
 examples. The page reads nothing from DocuMind's library, uploads or API keys. The **settings** it describes are the
 real ones from `app.py` and `rag_engine.py`: PDF/TXT only, 32 MB limit, 512-token pieces with a 64-token overlap,
 Cohere `embed-v4.0`, the 8 closest pieces, Cohere rerank keeps the best 3, the last 6 chat messages, Groq
-`llama-3.3-70b-versatile` with temperature 0.3 and a 1,024-token limit.
+`openai/gpt-oss-120b` with temperature 0.3 and a 2,048-token limit.
 
 The numbers add up: 14 pages uploaded = 12 with text + 2 blank; 12 pages → 38 pieces; 38 × 1,536 numbers =
 58,368 saved; the question finds 8 pieces = 3 kept + 5 set aside; the answer is based on 3 pieces; 4 trips to

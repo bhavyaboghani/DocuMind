@@ -393,6 +393,18 @@ form button:hover {
       margin-top: 2px;
     }
 
+    .doc-delete {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+    .doc-delete:hover, .doc-delete:focus-visible { color: var(--error); }
+
     .no-docs {
       text-align: center;
       color: var(--muted);
@@ -607,6 +619,20 @@ form button:hover {
       color: var(--text);
       border-top-left-radius: 2px;
     }
+
+    /* Formatted answers */
+    .markdown { white-space: normal; }
+    .markdown > * + *, .markdown li + li { margin-top: 8px; }
+    .markdown ul, .markdown ol { padding-left: 20px; }
+    .markdown h1, .markdown h2, .markdown h3,
+    .markdown h4, .markdown h5, .markdown h6 { font-size: 14.5px; }
+    .markdown a { color: var(--accent); }
+    .markdown code { background: var(--surface); padding: 1px 5px; border-radius: 4px; }
+    .markdown pre { background: var(--surface); padding: 10px; border-radius: 8px; overflow-x: auto; }
+    .markdown pre code { padding: 0; }
+    .markdown blockquote { border-left: 2px solid var(--accent); padding-left: 12px; color: var(--muted); }
+    .markdown table { display: block; overflow-x: auto; border-collapse: collapse; }
+    .markdown th, .markdown td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
 
     /* Source citation */
     .sources {
