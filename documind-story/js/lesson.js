@@ -1,7 +1,7 @@
 /* Lesson content: "How DocuMind Answers From Your Documents".
    Everything here is made up for the explainer: the company (Harbourline Logistics), the handbook, the question,
    the answer and the scores are examples, not real data. The settings (32 MB, 512-token pieces, 8 closest, best 3,
-   last 6 messages, Llama 3.3 70B, 1,024 tokens) are the real ones from app.py and rag_engine.py.
+   last 6 messages, GPT-OSS 120B, 2,048 tokens) are the real ones from app.py and rag_engine.py.
    The numbers add up (one made-up handbook and one question):
      14 pages uploaded = 12 pages with text + 2 without (cover photo, blank back page)
      12 pages -> 38 pieces (chunks) of up to 512 tokens (~380 words), each overlapping the last by 64 tokens
@@ -9,7 +9,7 @@
      question -> 8 closest pieces = 3 kept by the reranker + 5 set aside
      the answer is written from those 3 pieces (+ up to 6 earlier chat messages; 0 for a first question)
      trips to outside AI per upload + question: 1 (Cohere, pieces) + 1 (Cohere, question) + 1 (Cohere, rerank)
-       + 1 (Groq, write) = 4 */
+       + 1 (Groq, write) = 4 for a first question; a follow-up adds 1 (Groq, reword the question for searching) */
 (function () {
   const I = (n, s) => window.iconSvg(n, s || 13);
 
@@ -105,11 +105,11 @@
     <div class="mail-body"><p>New staff get 20 days of paid annual leave a year. It builds up from your first
     day, and your manager approves when you take it.</p></div>
     <div class="rows">
-      <span style="animation-delay:.9s">model</span><span class="v" style="animation-delay:.9s">Llama 3.3 70B</span>
+      <span style="animation-delay:.9s">model</span><span class="v" style="animation-delay:.9s">GPT-OSS 120B</span>
       <span style="animation-delay:1.1s">creativity</span><span class="v" style="animation-delay:1.1s">low (0.3 of 1)</span>
-      <span style="animation-delay:1.3s">longest answer</span><span class="v" style="animation-delay:1.3s">1,024 tokens</span>
+      <span style="animation-delay:1.3s">longest answer</span><span class="v" style="animation-delay:1.3s">2,048 tokens</span>
     </div>
-    <div class="foot">Sources: Staff_Handbook_2026.pdf</div>`;
+    <div class="foot">Sources: Staff_Handbook_2026.pdf, page 4</div>`;
 
   const RECAP_ROWS = `
     <div class="rows recap">
@@ -358,7 +358,7 @@
       },
       {
         short: "Write", tag: "solution", title: "Groq writes the answer, word by word",
-        body: `<p>The brief goes to <b>Groq</b>, a second outside AI service. It runs Llama 3.3, a large language
+        body: `<p>The brief goes to <b>Groq</b>, a second outside AI service. It runs GPT-OSS 120B, a large language
           model, which writes the answer and sends it back <b>word by word</b>, so you see it appear as it is
           written.</p>
           <p>Creativity is set <b>low</b>, so it sticks closely to the pieces instead of improvising.</p>
@@ -369,7 +369,8 @@
       },
       {
         short: "Answer", tag: "recap", title: "From one handbook to a sourced answer",
-        body: `<p>The answer appears in the chat with the <b>file it came from</b>, and the question and answer are
+        body: `<p>The answer appears in the chat with small <b>source numbers</b>. Click one to see the page it came
+          from, with the passage highlighted. The question and answer are
           remembered for follow-ups until you start a new chat. Upload once, ask as often as you like.</p>
           <div class="sect">FROM 14 PAGES TO 3 PIECES</div>
           ${RECAP_ROWS}
@@ -383,7 +384,7 @@
           ])}`,
         active: ["answer"], focus: null, zone: true,
         flow: [{ edge: "toanswer", type: "safe", n: 3, dur: 1300 }],
-        pills: [{ node: "answer", dx: 0, dy: 100, text: "answer + source file", icon: "check", tone: "green" }],
+        pills: [{ node: "answer", dx: 0, dy: 100, text: "answer + source page", icon: "check", tone: "green" }],
       },
     ],
   };

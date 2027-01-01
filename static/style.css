@@ -393,6 +393,18 @@ form button:hover {
       margin-top: 2px;
     }
 
+    .doc-delete {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+    .doc-delete:hover, .doc-delete:focus-visible { color: var(--error); }
+
     .no-docs {
       text-align: center;
       color: var(--muted);
@@ -608,12 +620,95 @@ form button:hover {
       border-top-left-radius: 2px;
     }
 
+    /* Formatted answers */
+    .markdown { white-space: normal; }
+    .markdown > * + *, .markdown li + li { margin-top: 8px; }
+    .markdown ul, .markdown ol { padding-left: 20px; }
+    .markdown h1, .markdown h2, .markdown h3,
+    .markdown h4, .markdown h5, .markdown h6 { font-size: 14.5px; }
+    .markdown a { color: var(--accent); }
+    .markdown code { background: var(--surface); padding: 1px 5px; border-radius: 4px; }
+    .markdown pre { background: var(--surface); padding: 10px; border-radius: 8px; overflow-x: auto; }
+    .markdown pre code { padding: 0; }
+    .markdown blockquote { border-left: 2px solid var(--accent); padding-left: 12px; color: var(--muted); }
+    .markdown table { display: block; overflow-x: auto; border-collapse: collapse; }
+    .markdown th, .markdown td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+
     /* Source citation */
     .sources {
-      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 12px;
       font-size: 11px;
+      color: var(--muted);
+      white-space: normal;
+    }
+
+    .cite, .source {
+      font: inherit;
       color: var(--accent);
-      opacity: 0.8;
+      background: rgba(124,106,247,0.12);
+      border: 1px solid rgba(124,106,247,0.3);
+      border-radius: 6px;
+    }
+    .cite { font-size: 10.5px; line-height: 1.4; padding: 0 5px; margin-left: 3px; vertical-align: 2px; }
+    .source { padding: 3px 8px; text-align: left; }
+    button.cite, button.source { cursor: pointer; }
+    button.cite:hover, button.source:hover, .cite.open, .source.open {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* ── Source viewer ────────────────────────── */
+    .app.viewing { grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr); }
+
+    .viewer {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+    }
+    .viewer[hidden] { display: none; }
+
+    .viewer-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .viewer-title { flex: 1; min-width: 0; }
+    .viewer-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .viewer-page { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .viewer-close {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 14px;
+      padding: 8px;
+    }
+    .viewer-close:hover { color: var(--text); }
+
+    .viewer-body { flex: 1; overflow-y: auto; padding: 20px; font-size: 13px; line-height: 1.7; }
+    .viewer-note { color: var(--muted); font-size: 11px; margin-bottom: 12px; }
+
+    .page-view { position: relative; background: #fff; border-radius: 4px; overflow: hidden; }
+    .page-view img { display: block; width: 100%; }
+    .hl { position: absolute; mix-blend-mode: multiply; background: #fff3b0; }
+    .hl.match { background: #ffc83d; }
+
+    .passage { white-space: pre-wrap; word-break: break-word; }
+    .passage mark { background: #ffc83d; color: #14141c; border-radius: 3px; padding: 1px 2px; }
+
+    @media (max-width: 1100px) {
+      .app.viewing { grid-template-columns: 300px minmax(0, 1fr); }
+      .viewer { position: fixed; inset: 0 0 0 auto; width: min(640px, 100%); z-index: 10; }
     }
 
     /* Typing cursor */
@@ -743,7 +838,7 @@ form button:hover {
 
     /* Responsive */
     @media (max-width: 768px) {
-      .app { grid-template-columns: 1fr; }
+      .app, .app.viewing { grid-template-columns: minmax(0, 1fr); }
       .sidebar { display: none; }
       .messages { padding: 20px; }
       .input-area { padding: 16px; }
